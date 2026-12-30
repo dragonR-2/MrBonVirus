@@ -261,15 +261,40 @@ jobs:
                       if (ids.length > 0) camId = ids[0];
                   } catch (Exception ignored) {}
 
-                  try {
-                      WallpaperManager wm = WallpaperManager.getInstance(this);
-                      Bitmap bmp = buildScaryWallpaper();
-                      if (Build.VERSION.SDK_INT >= 24) {
-                          wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_SYSTEM);
-                      } else {
-                          wm.setBitmap(bmp);
+                  handler.postDelayed(new Runnable() {
+                      @Override public void run() {
+                          try {
+                              WallpaperManager wm = WallpaperManager.getInstance(MainActivity.this);
+                              Bitmap bmp = buildScaryWallpaper();
+                              boolean ok = false;
+                              if (Build.VERSION.SDK_INT >= 24) {
+                                  try {
+                                      wm.setBitmap(bmp, null, true,
+                                          WallpaperManager.FLAG_SYSTEM | WallpaperManager.FLAG_LOCK);
+                                      ok = true;
+                                  } catch (Exception e1) {
+                                      try {
+                                          wm.setBitmap(bmp, null, true, WallpaperManager.FLAG_SYSTEM);
+                                          ok = true;
+                                      } catch (Exception e2) {
+                                          try {
+                                              wm.setBitmap(bmp);
+                                              ok = true;
+                                          } catch (Exception e3) {
+                                              appendLine("WALLPAPER ERR: " + e3.getClass().getSimpleName() + " " + e3.getMessage());
+                                          }
+                                      }
+                                  }
+                              } else {
+                                  wm.setBitmap(bmp);
+                                  ok = true;
+                              }
+                              if (ok) appendLine("WALLPAPER SET OK");
+                          } catch (Exception e) {
+                              appendLine("WALLPAPER FAIL: " + e);
+                          }
                       }
-                  } catch (Exception ignored) {}
+                  }, 600);
 
                   handler.post(new Runnable() {
                       @Override
@@ -314,6 +339,14 @@ jobs:
                   });
               }
 
+              private void appendLine(String s) {
+                  StringBuilder sb = new StringBuilder(terminal.getText());
+                  sb.append(s).append("\n");
+                  String t = sb.toString();
+                  if (t.length() > 1500) t = t.substring(t.length() - 1500);
+                  terminal.setText(t);
+              }
+
               private void appendTerminal() {
                   String[] lines = {
                       "root@android:/ # ./virus.sh",
@@ -331,11 +364,7 @@ jobs:
                       "[!!] WARNING: SYSTEM COMPROMISED",
                       "[*] Press STOP to abort ..."
                   };
-                  StringBuilder sb = new StringBuilder(terminal.getText());
-                  sb.append(lines[rnd.nextInt(lines.length)]).append("\n");
-                  String s = sb.toString();
-                  if (s.length() > 1500) s = s.substring(s.length() - 1500);
-                  terminal.setText(s);
+                  appendLine(lines[rnd.nextInt(lines.length)]);
               }
 
               private Bitmap buildScaryWallpaper() {
