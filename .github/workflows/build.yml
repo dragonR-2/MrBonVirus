@@ -176,7 +176,7 @@ jobs:
                   if (vib != null) vib.vibrate(pattern, 0);
 
                   try {
-                      tone = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
+                      tone = new ToneGenerator(AudioManager.STREAM_MUSIC, 10);
                       tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 60000);
                   } catch (Exception ignored) {}
 
