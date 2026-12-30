@@ -1,4 +1,4 @@
-name: Build APK
+name: Build Prank APK
 
 on:
   push:
@@ -18,15 +18,245 @@ jobs:
           java-version: '17'
 
       - name: Setup Gradle 8.10
-        uses: gradle/actions/setup-gradle@v6
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10'
 
-      - name: Build with Gradle
-        run: gradle assembleDebug --no-daemon
+      - name: Install Android SDK 34
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME" -name sdkmanager -type f | head -n 1)
+          fi
+          yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0" > /dev/null
+
+      - name: Create clean prank project
+        run: |
+          rm -rf prankapp
+          mkdir -p prankapp/app/src/main/java/com/prank/virus
+          cd prankapp
+
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = "PrankVirus"
+          include ':app'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
+          }
+          EOF
+
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2048m
+          android.useAndroidX=true
+          EOF
+
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.prank.virus'
+              compileSdk 34
+              defaultConfig {
+                  applicationId "com.prank.virus"
+                  minSdk 24
+                  targetSdk 34
+                  versionCode 1
+                  versionName "1.0"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.VIBRATE"/>
+              <application
+                  android:label="System Service"
+                  android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
+                  android:allowBackup="false">
+                  <activity android:name=".MainActivity" android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > app/src/main/java/com/prank/virus/MainActivity.java <<'EOF'
+          package com.prank.virus;
+
+          import android.app.Activity;
+          import android.content.Context;
+          import android.graphics.Canvas;
+          import android.graphics.Color;
+          import android.graphics.Paint;
+          import android.media.AudioManager;
+          import android.media.ToneGenerator;
+          import android.os.Bundle;
+          import android.os.Handler;
+          import android.os.Vibrator;
+          import android.view.Gravity;
+          import android.view.View;
+          import android.widget.Button;
+          import android.widget.FrameLayout;
+          import android.widget.TextView;
+
+          public class MainActivity extends Activity {
+              private final Handler handler = new Handler();
+              private TextView countdown;
+              private int seconds = 10;
+              private ToneGenerator tone;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+
+                  FrameLayout root = new FrameLayout(this);
+                  root.setBackgroundColor(Color.BLACK);
+
+                  final FaceView face = new FaceView(this);
+                  root.addView(face, new FrameLayout.LayoutParams(-1, -1));
+
+                  final TextView title = new TextView(this);
+                  title.setText("CRITICAL SYSTEM FAILURE\nVIRUS DETECTED");
+                  title.setTextColor(Color.RED);
+                  title.setTextSize(28);
+                  title.setGravity(Gravity.CENTER);
+                  title.setPadding(0, 40, 0, 0);
+                  root.addView(title, new FrameLayout.LayoutParams(-1, -2));
+
+                  countdown = new TextView(this);
+                  countdown.setTextColor(Color.WHITE);
+                  countdown.setTextSize(22);
+                  countdown.setGravity(Gravity.CENTER);
+                  FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -2);
+                  lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                  lp.bottomMargin = 120;
+                  root.addView(countdown, lp);
+
+                  Button stop = new Button(this);
+                  stop.setText("STOP");
+                  stop.setTextColor(Color.WHITE);
+                  stop.setBackgroundColor(Color.DKGRAY);
+                  FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2);
+                  bp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+                  bp.bottomMargin = 40;
+                  root.addView(stop, bp);
+
+                  stop.setOnClickListener(new View.OnClickListener() {
+                      @Override public void onClick(View v) {
+                          handler.removeCallbacksAndMessages(null);
+                          if (tone != null) tone.release();
+                          title.setText("JUST KIDDING");
+                          title.setTextColor(Color.GREEN);
+                          countdown.setText("No files were harmed.");
+                          face.setSafe(true);
+                      }
+                  });
+
+                  setContentView(root);
+
+                  final Vibrator vib = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
+                  long[] pattern = {0, 300, 200, 300, 200, 600};
+                  if (vib != null) vib.vibrate(pattern, 0);
+
+                  try {
+                      tone = new ToneGenerator(AudioManager.STREAM_ALARM, 100);
+                      tone.startTone(ToneGenerator.TONE_CDMA_ALERT_CALL_GUARD, 60000);
+                  } catch (Exception ignored) {}
+
+                  handler.post(new Runnable() {
+                      @Override public void run() {
+                          if (seconds > 0) {
+                              countdown.setText("DELETING FILES IN " + seconds + "...");
+                              face.setTick(seconds % 2 == 0);
+                              face.invalidate();
+                              seconds--;
+                              handler.postDelayed(this, 1000);
+                          } else {
+                              countdown.setText("SYSTEM LOCKED");
+                              face.setLocked(true);
+                              face.invalidate();
+                          }
+                      }
+                  });
+              }
+
+              @Override protected void onDestroy() {
+                  super.onDestroy();
+                  handler.removeCallbacksAndMessages(null);
+                  if (tone != null) tone.release();
+              }
+
+              static class FaceView extends View {
+                  private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+                  private boolean tick, locked, safe;
+
+                  FaceView(Context c) { super(c); }
+
+                  void setTick(boolean b) { tick = b; }
+                  void setLocked(boolean b) { locked = b; }
+                  void setSafe(boolean b) { safe = b; invalidate(); }
+
+                  @Override protected void onDraw(Canvas canvas) {
+                      super.onDraw(canvas);
+                      float w = getWidth(), h = getHeight();
+
+                      if (safe) {
+                          p.setColor(Color.rgb(0, 120, 0));
+                          canvas.drawRect(0, 0, w, h, p);
+                          return;
+                      }
+
+                      p.setColor(Color.BLACK);
+                      canvas.drawRect(0, 0, w, h, p);
+
+                      float eyeR = w * 0.16f;
+                      float eyeY = h * 0.38f;
+                      float leftX = w * 0.35f;
+                      float rightX = w * 0.65f;
+
+                      p.setColor(tick || locked ? Color.RED : Color.WHITE);
+                      canvas.drawCircle(leftX, eyeY, eyeR, p);
+                      canvas.drawCircle(rightX, eyeY, eyeR, p);
+
+                      p.setColor(Color.BLACK);
+                      canvas.drawCircle(leftX, eyeY, eyeR * 0.45f, p);
+                      canvas.drawCircle(rightX, eyeY, eyeR * 0.45f, p);
+
+                      p.setColor(Color.RED);
+                      if (locked) {
+                          canvas.drawRect(w * 0.25f, h * 0.65f, w * 0.75f, h * 0.78f, p);
+                      } else {
+                          canvas.drawOval(w * 0.3f, h * 0.62f, w * 0.7f, h * 0.78f, p);
+                      }
+                  }
+              }
+          }
+          EOF
+
+      - name: Build APK
+        run: |
+          cd prankapp
+          gradle assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: app/build/outputs/apk/debug/*.apk
+          name: prank-virus-apk
+          path: prankapp/app/build/outputs/apk/debug/*.apk
